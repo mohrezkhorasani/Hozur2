@@ -207,18 +207,18 @@ const RoomCardOwn = ({
                     )}
 
                     {/* Top Left Action Buttons */}
-                    <div className="absolute top-3 left-3 z-20 flex items-center gap-2">
-                        {/* Red Button: Recorded Meetings in BigBlueButton */}
+                    <div className="absolute top-3 left-3 z-20 flex items-center gap-1.5">
+                        {/* Recorded Meetings in BigBlueButton */}
                         <button
                             type="button"
                             onClick={(e) => {
                                 e.stopPropagation();
                                 setIsRecordingsModalOpen(true);
                             }}
-                            className="p-2 bg-[#ffffff]/95 hover:bg-[#ef4444] text-[#ef4444] hover:text-[#ffffff] rounded-full shadow-md hover:shadow-lg transition-all border border-[#fca5a5] flex items-center justify-center cursor-pointer group"
+                            className="p-1.5 text-[#ef4444] hover:text-[#dc2626] transition-transform hover:scale-110 flex items-center justify-center cursor-pointer"
                             title="جلسات ضبط‌شده اتاق (بیگ‌بلو‌باتن)"
                         >
-                            <FaVideo className="w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
+                            <FaVideo className="w-4 h-4" />
                         </button>
 
                         {(room.isAdmin || room.isOwner) && (
@@ -231,7 +231,7 @@ const RoomCardOwn = ({
                                             onOpenEditRoomModal(room.roomID);
                                         }
                                     }}
-                                    className="p-2 bg-white/90 hover:bg-[#30d4cc] text-gray-600 hover:text-white rounded-full shadow-md hover:shadow-lg transition-all border border-gray-200 cursor-pointer"
+                                    className="p-1.5 text-gray-500 hover:text-[#30d4cc] transition-transform hover:scale-110 flex items-center justify-center cursor-pointer"
                                     title="ویرایش کامل اتاق"
                                 >
                                     <FaEdit className="w-4 h-4" />
@@ -244,12 +244,12 @@ const RoomCardOwn = ({
                                             onOpenEditRoomModal(room.roomID);
                                         }
                                     }}
-                                    className="relative p-2 bg-white/90 hover:bg-[#30d4cc] text-gray-600 hover:text-white rounded-full shadow-md hover:shadow-lg transition-all border border-gray-200 cursor-pointer"
+                                    className="relative p-1.5 text-gray-500 hover:text-[#30d4cc] transition-transform hover:scale-110 flex items-center justify-center cursor-pointer"
                                     title="اعضا"
                                 >
                                     <FaUsers className="w-4 h-4" />
                                     {room.waitingMembersCount > 0 && (
-                                        <span className="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white ring-2 ring-white">
+                                        <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white ring-2 ring-white">
                                             {room.waitingMembersCount}
                                         </span>
                                     )}

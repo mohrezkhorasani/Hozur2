@@ -1,14 +1,18 @@
-import React, { useState, useEffect } from 'react';
-import { GetRoomFullDetails, EditRoomFull, GetRoomWaitingMembers, ChangeRoomMemberStatus } from '../../api/AdminAPI';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { GetRoomFullDetails, EditRoomFull, DeleteRoom, GetRoomWaitingMembers, ChangeRoomMemberStatus } from '../../api/AdminAPI';
 import { UploadFiles } from '../../api/FTP';
-import { FaEdit, FaImage, FaSlidersH, FaUsers, FaLock, FaSave, FaTimes, FaUserPlus, FaTrash, FaInfoCircle, FaUpload, FaSpinner } from 'react-icons/fa';
+import { FaEdit, FaImage, FaSlidersH, FaUsers, FaSave, FaTimes, FaUserPlus, FaTrash, FaInfoCircle, FaUpload, FaSpinner, FaExclamationTriangle } from 'react-icons/fa';
 
 const EditRoomLargeModal = ({ isOpen, onClose, roomId, onUpdated }) => {
   const [activeTab, setActiveTab] = useState('basic');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [uploadingField, setUploadingField] = useState(null);
   const [roomData, setRoomData] = useState(null);
+  const [memberSearch, setMemberSearch] = useState('');
+  const [showAllMembers, setShowAllMembers] = useState(false);
   
   const [formData, setFormData] = useState({
     title: '',
@@ -113,6 +117,9 @@ const EditRoomLargeModal = ({ isOpen, onClose, roomId, onUpdated }) => {
 
   useEffect(() => {
     if (isOpen && roomId) {
+      setConfirmDelete(false);
+      setMemberSearch('');
+      setShowAllMembers(false);
       fetchDetails();
     }
   }, [isOpen, roomId]);
@@ -155,12 +162,61 @@ const EditRoomLargeModal = ({ isOpen, onClose, roomId, onUpdated }) => {
     }
   };
 
-  const handleInputChange = (field, value) => {
+  const handleInputChange = useCallback((field, value) => {
     setFormData(prev => ({
       ...prev,
       [field]: value
     }));
+  }, []);
+
+  const handleDeleteRoom = async () => {
+    if (!roomData?.isOwner || deleting) return;
+    setDeleting(true);
+    try {
+      const res = await DeleteRoom(roomId);
+      if (res && res.status === 200) {
+        alert(res.message || 'گروه با موفقیت حذف شد.');
+        if (onUpdated) onUpdated();
+        onClose();
+      } else {
+        alert(res?.message || 'خطا در حذف گروه');
+      }
+    } catch (err) {
+      console.error('DeleteRoom error:', err);
+      alert('خطا در برقراری ارتباط با سرور برای حذف گروه');
+    } finally {
+      setDeleting(false);
+      setConfirmDelete(false);
+    }
   };
+
+  const activeMembers = useMemo(() => {
+    if (!roomData?.members) return [];
+    const q = memberSearch.trim().toLowerCase();
+    return roomData.members.filter(m => {
+      if (m.status !== 100 && m.status !== 500) return false;
+      if (!q) return true;
+      return (
+        (m.fullname && m.fullname.toLowerCase().includes(q)) ||
+        (m.username && m.username.toLowerCase().includes(q)) ||
+        (m.uuid && m.uuid.toLowerCase().includes(q))
+      );
+    });
+  }, [roomData?.members, memberSearch]);
+
+  const visibleMembers = useMemo(() => {
+    return showAllMembers ? activeMembers : activeMembers.slice(0, 100);
+  }, [activeMembers, showAllMembers]);
+
+  const filteredWaitingMembers = useMemo(() => {
+    const q = waitingSearch.trim();
+    if (!q) return waitingMembers;
+    return waitingMembers.filter(m =>
+      (m.fullname && m.fullname.includes(q)) ||
+      (m.nationalCode && m.nationalCode.includes(q)) ||
+      (m.mobile && m.mobile.includes(q))
+    );
+  }, [waitingMembers, waitingSearch]);
 
   const handleAddAdmin = () => {
     if (!addAdminInput.trim()) return;
@@ -245,12 +301,13 @@ const EditRoomLargeModal = ({ isOpen, onClose, roomId, onUpdated }) => {
   if (!isOpen) return null;
 
   const canEdit = roomData?.canEdit ?? true;
+  const isOwner = !!roomData?.isOwner;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-md p-4">
-      <div className="bg-white rounded-3xl shadow-2xl w-11/12 max-w-6xl h-[88vh] flex flex-col overflow-hidden border border-gray-100 dir-rtl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+      <div className="bg-white rounded-3xl shadow-xl w-11/12 max-w-6xl h-[88vh] flex flex-col overflow-hidden border border-gray-200 dir-rtl">
         {/* Header */}
-        <div className="bg-linear-to-r from-[#1f2937] to-[#111827] text-white px-8 py-5 flex items-center justify-between shadow-md">
+        <div className="bg-linear-to-r from-[#1f2937] to-[#111827] text-white px-8 py-5 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="p-3 bg-[#30d4cc]/20 rounded-2xl border border-[#30d4cc]/30">
               <FaEdit className="text-[#30d4cc] text-xl" />
@@ -264,7 +321,7 @@ const EditRoomLargeModal = ({ isOpen, onClose, roomId, onUpdated }) => {
           </div>
           <button
             onClick={onClose}
-            className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-all"
+            className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-colors cursor-pointer"
           >
             <FaTimes className="text-xl" />
           </button>
@@ -295,9 +352,9 @@ const EditRoomLargeModal = ({ isOpen, onClose, roomId, onUpdated }) => {
               <button
                 type="button"
                 onClick={() => setActiveTab('basic')}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl font-semibold text-sm transition-all text-right ${
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl font-semibold text-sm transition-colors text-right cursor-pointer ${
                   activeTab === 'basic'
-                    ? 'bg-[#30d4cc] text-gray-900 shadow-lg shadow-[#30d4cc]/30 font-bold'
+                    ? 'bg-[#30d4cc] text-gray-900 font-bold'
                     : 'text-gray-600 hover:bg-gray-200/70 hover:text-gray-900'
                 }`}
               >
@@ -308,9 +365,9 @@ const EditRoomLargeModal = ({ isOpen, onClose, roomId, onUpdated }) => {
               <button
                 type="button"
                 onClick={() => setActiveTab('settings')}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl font-semibold text-sm transition-all text-right ${
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl font-semibold text-sm transition-colors text-right cursor-pointer ${
                   activeTab === 'settings'
-                    ? 'bg-[#30d4cc] text-gray-900 shadow-lg shadow-[#30d4cc]/30 font-bold'
+                    ? 'bg-[#30d4cc] text-gray-900 font-bold'
                     : 'text-gray-600 hover:bg-gray-200/70 hover:text-gray-900'
                 }`}
               >
@@ -321,9 +378,9 @@ const EditRoomLargeModal = ({ isOpen, onClose, roomId, onUpdated }) => {
               <button
                 type="button"
                 onClick={() => setActiveTab('members')}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl font-semibold text-sm transition-all text-right ${
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl font-semibold text-sm transition-colors text-right cursor-pointer ${
                   activeTab === 'members'
-                    ? 'bg-[#30d4cc] text-gray-900 shadow-lg shadow-[#30d4cc]/30 font-bold'
+                    ? 'bg-[#30d4cc] text-gray-900 font-bold'
                     : 'text-gray-600 hover:bg-gray-200/70 hover:text-gray-900'
                 }`}
               >
@@ -334,9 +391,9 @@ const EditRoomLargeModal = ({ isOpen, onClose, roomId, onUpdated }) => {
               <button
                 type="button"
                 onClick={() => setActiveTab('waitingList')}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl font-semibold text-sm transition-all text-right ${
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl font-semibold text-sm transition-colors text-right cursor-pointer ${
                   activeTab === 'waitingList'
-                    ? 'bg-[#30d4cc] text-gray-900 shadow-lg shadow-[#30d4cc]/30 font-bold'
+                    ? 'bg-[#30d4cc] text-gray-900 font-bold'
                     : 'text-gray-600 hover:bg-gray-200/70 hover:text-gray-900'
                 }`}
               >
@@ -747,6 +804,54 @@ const EditRoomLargeModal = ({ isOpen, onClose, roomId, onUpdated }) => {
                       />
                     </div>
                   </div>
+
+                  {/* Owner-Only Soft Delete Section */}
+                  {isOwner && (
+                    <div className="mt-8 p-5 bg-red-50/70 rounded-2xl border border-red-200 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-4">
+                        <div>
+                          <h4 className="font-bold text-red-700 text-sm flex items-center gap-2">
+                            <FaExclamationTriangle />
+                            حذف گروه (غیرفعال‌سازی دائمی در لیست‌ها)
+                          </h4>
+                          <p className="text-xs text-red-600/90 mt-1">
+                            با حذف گروه، اطلاعات آن در دیتابیس حفظ می‌شود ولی وضعیت آن به «حذف‌شده» تغییر کرده و دیگر به کاربران و مدیران نمایش داده نمی‌شود.
+                          </p>
+                        </div>
+
+                        {!confirmDelete ? (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDelete(true)}
+                            className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl transition-colors flex items-center gap-2 cursor-pointer shrink-0"
+                          >
+                            <FaTrash size={12} />
+                            <span>حذف گروه</span>
+                          </button>
+                        ) : (
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              disabled={deleting}
+                              onClick={handleDeleteRoom}
+                              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                            >
+                              {deleting ? <FaSpinner className="animate-spin" size={12} /> : <FaTrash size={12} />}
+                              <span>{deleting ? 'در حال حذف...' : 'تایید حذف گروه'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deleting}
+                              onClick={() => setConfirmDelete(false)}
+                              className="px-3 py-2 bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 font-semibold text-xs rounded-xl transition-colors cursor-pointer"
+                            >
+                              انصراف
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -800,58 +905,82 @@ const EditRoomLargeModal = ({ isOpen, onClose, roomId, onUpdated }) => {
 
                   {/* Existing Members List */}
                   <div>
-                    <h4 className="font-bold text-gray-800 text-sm mb-3">لیست اعضای فعلی اتاق</h4>
-                    {roomData?.members && roomData.members.filter(m => m.status === 100 || m.status === 500).length > 0 ? (
-                      <div className="overflow-x-auto border border-gray-200 rounded-2xl">
-                        <table className="w-full text-sm text-right">
-                          <thead className="bg-gray-100 text-gray-700 font-bold">
-                            <tr>
-                              <th className="p-3">نام و نام خانوادگی</th>
-                              <th className="p-3">نام کاربری / UUID</th>
-                              <th className="p-3">نقش در اتاق</th>
-                              {canEdit && <th className="p-3 text-center">عملیات</th>}
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-gray-200">
-                            {roomData.members.filter(m => m.status === 100 || m.status === 500).map(m => {
-                              const isAdmin = m.type === 551;
-                              const isMarkedForRemove = removeAdminList.includes(m.uuid);
+                    <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+                      <h4 className="font-bold text-gray-800 text-sm">
+                        لیست اعضای فعلی اتاق ({activeMembers.length})
+                      </h4>
+                      <input
+                        type="text"
+                        value={memberSearch}
+                        onChange={e => setMemberSearch(e.target.value)}
+                        placeholder="جستجو در اعضا..."
+                        className="px-3 py-1.5 text-xs border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#30d4cc] w-60"
+                      />
+                    </div>
+                    {visibleMembers.length > 0 ? (
+                      <>
+                        <div className="overflow-x-auto border border-gray-200 rounded-2xl">
+                          <table className="w-full text-sm text-right">
+                            <thead className="bg-gray-100 text-gray-700 font-bold">
+                              <tr>
+                                <th className="p-3">نام و نام خانوادگی</th>
+                                <th className="p-3">نام کاربری / UUID</th>
+                                <th className="p-3">نقش در اتاق</th>
+                                {canEdit && <th className="p-3 text-center">عملیات</th>}
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-200">
+                              {visibleMembers.map(m => {
+                                const isAdmin = m.type === 551;
+                                const isMarkedForRemove = removeAdminList.includes(m.uuid);
 
-                              return (
-                                <tr key={m.id} className={isMarkedForRemove ? 'bg-red-50 opacity-60' : 'hover:bg-gray-50'}>
-                                  <td className="p-3 font-semibold text-gray-800">{m.fullname}</td>
-                                  <td className="p-3 text-gray-500 font-mono text-xs">{m.username || m.uuid}</td>
-                                  <td className="p-3">
-                                    {isAdmin ? (
-                                      <span className="bg-blue-100 text-blue-800 font-bold text-xs px-2.5 py-1 rounded-lg border border-blue-200">
-                                        ⭐ مدیر اتاق (551)
-                                      </span>
-                                    ) : (
-                                      <span className="bg-gray-100 text-gray-700 text-xs px-2.5 py-1 rounded-lg">
-                                        عضو اتاق
-                                      </span>
-                                    )}
-                                  </td>
-                                  {canEdit && (
-                                    <td className="p-3 text-center">
-                                      {isAdmin && (
-                                        <button
-                                          type="button"
-                                          onClick={() => handleRemoveExistingAdmin(m.uuid)}
-                                          className="text-red-500 hover:text-red-700 text-xs px-2 py-1 rounded-lg border border-red-200 hover:bg-red-100 transition-all"
-                                        >
-                                          <FaTrash className="inline ml-1" />
-                                          حذف دسترسی مدیریت
-                                        </button>
+                                return (
+                                  <tr key={m.id} className={isMarkedForRemove ? 'bg-red-50 opacity-60' : 'hover:bg-gray-50'}>
+                                    <td className="p-3 font-semibold text-gray-800">{m.fullname}</td>
+                                    <td className="p-3 text-gray-500 font-mono text-xs">{m.username || m.uuid}</td>
+                                    <td className="p-3">
+                                      {isAdmin ? (
+                                        <span className="bg-blue-100 text-blue-800 font-bold text-xs px-2.5 py-1 rounded-lg border border-blue-200">
+                                          ⭐ مدیر اتاق (551)
+                                        </span>
+                                      ) : (
+                                        <span className="bg-gray-100 text-gray-700 text-xs px-2.5 py-1 rounded-lg">
+                                          عضو اتاق
+                                        </span>
                                       )}
                                     </td>
-                                  )}
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
+                                    {canEdit && (
+                                      <td className="p-3 text-center">
+                                        {isAdmin && (
+                                          <button
+                                            type="button"
+                                            onClick={() => handleRemoveExistingAdmin(m.uuid)}
+                                            className="text-red-500 hover:text-red-700 text-xs px-2 py-1 rounded-lg border border-red-200 hover:bg-red-100 transition-colors cursor-pointer"
+                                          >
+                                            <FaTrash className="inline ml-1" />
+                                            حذف دسترسی مدیریت
+                                          </button>
+                                        )}
+                                      </td>
+                                    )}
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                        {!showAllMembers && activeMembers.length > 100 && (
+                          <div className="mt-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => setShowAllMembers(true)}
+                              className="px-4 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                            >
+                              نمایش همه ({activeMembers.length} عضو)
+                            </button>
+                          </div>
+                        )}
+                      </>
                     ) : (
                       <div className="p-6 text-center text-gray-400 border border-dashed border-gray-200 rounded-2xl">
                         هیچ عضوی در این اتاق یافت نشد.
@@ -885,12 +1014,7 @@ const EditRoomLargeModal = ({ isOpen, onClose, roomId, onUpdated }) => {
                     </div>
                   ) : (
                     <div>
-                      {waitingMembers.filter(m => 
-                        !waitingSearch || 
-                        (m.fullname && m.fullname.includes(waitingSearch)) ||
-                        (m.nationalCode && m.nationalCode.includes(waitingSearch)) ||
-                        (m.mobile && m.mobile.includes(waitingSearch))
-                      ).length > 0 ? (
+                      {filteredWaitingMembers.length > 0 ? (
                         <div className="overflow-x-auto border border-gray-200 rounded-2xl">
                           <table className="w-full text-sm text-right">
                             <thead className="bg-gray-100 text-gray-700 font-bold">
@@ -902,14 +1026,7 @@ const EditRoomLargeModal = ({ isOpen, onClose, roomId, onUpdated }) => {
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-200">
-                              {waitingMembers
-                                .filter(m => 
-                                  !waitingSearch || 
-                                  (m.fullname && m.fullname.includes(waitingSearch)) ||
-                                  (m.nationalCode && m.nationalCode.includes(waitingSearch)) ||
-                                  (m.mobile && m.mobile.includes(waitingSearch))
-                                )
-                                .map(m => (
+                              {filteredWaitingMembers.map(m => (
                                   <tr key={m.userId || m.id} className="hover:bg-gray-50">
                                     <td className="p-3 font-semibold text-gray-800">{m.fullname}</td>
                                     <td className="p-3 text-gray-600">{m.mobile}</td>

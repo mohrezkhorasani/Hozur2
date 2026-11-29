@@ -940,6 +940,16 @@ export async function EditRoomFull(data) {
     return await res.json();
 }
 
+export async function DeleteRoom(friendlyId) {
+    const url = combinePath(BaseURL, `/room/DeleteRoom/${encodeURIComponent(friendlyId)}`);
+    const res = await fetch(url, {
+        method: "POST",
+        headers: NormalHeaderAPI
+    });
+    if (!res.ok) throw new Error("Failed to delete room");
+    return await res.json();
+}
+
 export async function GetRoomMetadata(friendlyId, key) {
     const url = combinePath(BaseURL, `/room/GetRoomMetadata?friendlyId=${friendlyId}&key=${key}`);
     const res = await fetch(url, {
