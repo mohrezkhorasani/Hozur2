@@ -78,10 +78,38 @@ jobs:
     steps:
       - name: Fast Pre-Deploy Backup
         run: |
-          $backupRoot = "C:\backups\hozur_backend"
-          if (!(Test-Path $backupRoot)) {
-              New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
+          # مسیر اصلی بکاپ شبکه روی سرور ۲.۲۰۹
+          $networkBackupRoot = "\\192.168.0.209\media_packages\publishes\hozur_backend"
+          $localBackupRoot = "C:\backups\hozur_backend"
+          $backupRoot = $networkBackupRoot
+
+          # بررسی دسترسی به مسیر شبکه یا ایجاد آن
+          $useNetwork = $false
+          try {
+              if (!(Test-Path $networkBackupRoot)) {
+                  New-Item -ItemType Directory -Path $networkBackupRoot -Force -ErrorAction Stop | Out-Null
+              }
+              $useNetwork = $true
+              $backupRoot = $networkBackupRoot
+              Write-Host "Target backup directory: Network Share ($networkBackupRoot)"
+          } catch {
+              Write-Warning "Could not access or create network path $networkBackupRoot ($($_.Exception.Message)). Falling back to local backup path."
+              $backupRoot = $localBackupRoot
+              if (!(Test-Path $backupRoot)) {
+                  New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
+              }
           }
+
+          # اگر از مسیر لوکال C استفاده شد، بکاپ‌های قدیمی فوراً پاک شوند تا فضای دیسک C آزاد شود
+          if (-not $useNetwork -and (Test-Path $localBackupRoot)) {
+              Write-Host "Cleaning up old local backups to free up C: drive space..."
+              $oldLocalBackups = Get-ChildItem -Path $localBackupRoot -Directory -ErrorAction SilentlyContinue | Sort-Object CreationTime -Descending | Select-Object -Skip 1
+              foreach ($old in $oldLocalBackups) {
+                  Write-Host "Freeing C: space - Removing: $($old.FullName)"
+                  Remove-Item -Path $old.FullName -Recurse -Force -ErrorAction SilentlyContinue
+              }
+          }
+
           $timestamp = Get-Date -Format "yyyyMMdd_HHmmss"
           $backupDir = Join-Path $backupRoot "backup_$timestamp"
           
@@ -95,12 +123,13 @@ jobs:
                   $LASTEXITCODE = 0
                   Write-Host "Backup created successfully (robocopy exit code $code)."
               } else {
-                  Write-Warning "Fast backup with robocopy returned code $code (some locked files or permission issues). Proceeding with deployment..."
+                  Write-Warning "Fast backup with robocopy returned code $code. Proceeding with deployment..."
                   $LASTEXITCODE = 0
               }
               
-              # نگهداری فقط ۵ بکاپ آخر جهت بهینه‌سازی فضای دیسک
-              $oldBackups = Get-ChildItem -Path $backupRoot -Directory | Sort-Object CreationTime -Descending | Select-Object -Skip 5
+              # نگهداری حداکثر ۳ بکاپ آخر
+              $maxKeep = if ($useNetwork) { 5 } else { 2 }
+              $oldBackups = Get-ChildItem -Path $backupRoot -Directory -ErrorAction SilentlyContinue | Sort-Object CreationTime -Descending | Select-Object -Skip $maxKeep
               foreach ($old in $oldBackups) {
                   Write-Host "Removing old backup: $($old.FullName)"
                   Remove-Item -Path $old.FullName -Recurse -Force -ErrorAction SilentlyContinue
