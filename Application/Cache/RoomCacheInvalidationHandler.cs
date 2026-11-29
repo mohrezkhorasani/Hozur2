@@ -49,6 +49,7 @@ namespace Application.Cache.Handlers
                     if (keyStr.StartsWith("GetAllRooms_") ||
                         keyStr.StartsWith("GetRoomsPublic_") ||
                         keyStr.StartsWith($"GetRooms_User_{room.IDOwnerTBL}_") ||
+                        (string.Equals(notification.Action, "Deleted", StringComparison.OrdinalIgnoreCase) && keyStr.StartsWith("GetRooms_User_")) ||
                         keyStr == "PlanRoomPublic")
                     {
                         _memoryCache.Remove(k);
@@ -84,7 +85,7 @@ namespace Application.Cache.Handlers
 
             var userIds = users.Select(u => u.ID).ToList();
             var rooms = await _db.RoomTBLs
-                .Where(r => userIds.Contains(r.IDOwnerTBL))
+                .Where(r => r.Status != MainEntity_Status.Delete && userIds.Contains(r.IDOwnerTBL))
                 .Select(r => new
                 {
                     r.IDOwnerTBL,

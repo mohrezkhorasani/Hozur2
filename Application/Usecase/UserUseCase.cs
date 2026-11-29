@@ -1654,7 +1654,7 @@ namespace Application.Usecase
                 {
                     // Cache miss – compute data as before
                     var rooms = await _db.RoomTBLs
-                        .Where(e => (
+                        .Where(e => e.Status != MainEntity_Status.Delete && (
                             string.IsNullOrEmpty(message.Query) ||
                                 e.Title.Contains(message.Query)) && (e.IDOwnerTBL == idUser || e.RoomTBLToUserTBLs.Any(r => r.ParticipatorTBL.ID == idUser || (userUuid != null && r.UUIDParticipatorTBL == userUuid)))
                         )
@@ -1801,7 +1801,8 @@ namespace Application.Usecase
 
                     // گرفتن از دیتابیس
                     var rooms = await _db.RoomTBLs
-                        .Where(e => (string.IsNullOrEmpty(message.Query) || e.Title.Contains(message.Query)) &&
+                        .Where(e => e.Status != MainEntity_Status.Delete &&
+                            (string.IsNullOrEmpty(message.Query) || e.Title.Contains(message.Query)) &&
                             e.IsPublicRoom &&
                             ((message.UserName != null && message.UserName == e.OwnerTBL.Username) || (string.IsNullOrEmpty(message.UserName)))
                         )
@@ -4814,7 +4815,7 @@ namespace Application.Usecase
                       .ToListAsync();
                     var userIds = users.Select(u => u.ID).ToList();
                     var rooms = await _db.RoomTBLs
-                        .Where(r => userIds.Contains(r.IDOwnerTBL))
+                        .Where(r => r.Status != MainEntity_Status.Delete && userIds.Contains(r.IDOwnerTBL))
                         .Select(r => new
                         {
                             r.IDOwnerTBL,
@@ -7011,7 +7012,7 @@ namespace Application.Usecase
                     .Include(r => r.RoomTBLToUserTBLs)
                     .ThenInclude(ru => ru.ParticipatorTBL)
                     .Include(r => r.RoomMetaTBLs)
-                    .FirstOrDefaultAsync(r => r.FriendlyID == message.FriendlyID);
+                    .FirstOrDefaultAsync(r => r.FriendlyID == message.FriendlyID && r.Status != MainEntity_Status.Delete);
 
                 if (room == null)
                 {

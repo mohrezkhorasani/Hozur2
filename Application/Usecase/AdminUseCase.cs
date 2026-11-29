@@ -1598,7 +1598,7 @@ namespace Application.Usecase
 
 
 
-            IQueryable<RoomTBL> roomQuery = _db.RoomTBLs.Where(e => e.IDOwnerTBL == message.OwnerID);
+            IQueryable<RoomTBL> roomQuery = _db.RoomTBLs.Where(e => e.IDOwnerTBL == message.OwnerID && e.Status != MainEntity_Status.Delete);
 
 
 
@@ -2381,7 +2381,7 @@ namespace Application.Usecase
 
 
 
-                        .Where(e => (string.IsNullOrEmpty(message.Query) || e.Title.Contains(message.Query)) &&
+                        .Where(e => e.Status != MainEntity_Status.Delete && (string.IsNullOrEmpty(message.Query) || e.Title.Contains(message.Query)) &&
 
 
 
@@ -3217,7 +3217,7 @@ namespace Application.Usecase
 
 
 
-                    Data = _db.RoomTBLs.Include(e => e.OwnerTBL).Select(e => new MicroRoomJSON
+                    Data = _db.RoomTBLs.Include(e => e.OwnerTBL).Where(e => e.Status != MainEntity_Status.Delete).Select(e => new MicroRoomJSON
 
 
 

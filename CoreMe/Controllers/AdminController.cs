@@ -1003,7 +1003,7 @@ namespace CoreMe.Controllers
 
                 }).ToList();
 
-            var ownerRooms = _db.RoomTBLs.Where(e => e.IDOwnerTBL == uid).Select(e => new
+            var ownerRooms = _db.RoomTBLs.Where(e => e.IDOwnerTBL == uid && e.Status != MainEntity_Status.Delete).Select(e => new
 
             {
 

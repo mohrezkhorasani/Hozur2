@@ -416,5 +416,33 @@ namespace CoreMe.Tests
             Assert.True(result.IsGetAll);
             Assert.NotEmpty(result.Recordings);
         }
+
+        [Fact]
+        public async Task SoftDeleteRoom_OnlyOwnerCanSoftDelete_AndHidesFromFilterOptions()
+        {
+            var (db, superAdmin, ownerUser, unauthorizedUser, _, fakeBbb) = SetupTestData();
+            var service = new AdminMeetingService(db, fakeBbb);
+
+            // Non-owner (even superAdmin) cannot soft-delete via SoftDeleteRoomAsync
+            var deniedAdmin = await service.SoftDeleteRoomAsync("room-test-fid", superAdmin);
+            Assert.False(deniedAdmin.Success);
+            Assert.Equal(403, deniedAdmin.Status);
+
+            var deniedOther = await service.SoftDeleteRoomAsync("room-test-fid", unauthorizedUser);
+            Assert.False(deniedOther.Success);
+            Assert.Equal(403, deniedOther.Status);
+
+            // Owner succeeds -> Status set to Delete (row kept in DB), excluded from GetFilterOptionsAsync
+            var ok = await service.SoftDeleteRoomAsync("room-test-fid", ownerUser);
+            Assert.True(ok.Success);
+            Assert.Equal(200, ok.Status);
+
+            var roomInDb = await db.RoomTBLs.FindAsync(101L);
+            Assert.NotNull(roomInDb);
+            Assert.Equal(MainEntity_Status.Delete, roomInDb!.Status);
+
+            var filterOptsAfter = await service.GetFilterOptionsAsync(superAdmin);
+            Assert.DoesNotContain(filterOptsAfter.Rooms, r => r.FriendlyId == "room-test-fid");
+        }
     }
 }

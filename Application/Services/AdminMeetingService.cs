@@ -59,6 +59,7 @@ namespace Application.Services
         Task<bool> DeleteRecordingAsync(DeleteRecordingRequestDTO req, UserTBL user);
         Task<string> GetRecordingTracksAsync(string recordId, UserTBL user);
         Task<OwnerRecordingInquiryResponseDTO> InquiryOwnerRecordingsAsync(string? meetId, string? recordId, string? state, bool getAll, UserTBL user);
+        Task<(bool Success, int Status, string Message)> SoftDeleteRoomAsync(string roomFriendlyId, UserTBL user);
     }
 
     public class AdminMeetingService : IAdminMeetingService
@@ -852,7 +853,9 @@ namespace Application.Services
             var result = new AdminMeetingFilterOptionsDTO();
             if (user == null) return result;
 
-            IQueryable<RoomTBL> roomsQuery = _db.RoomTBLs.Include(r => r.RoomMetaTBLs);
+            IQueryable<RoomTBL> roomsQuery = _db.RoomTBLs
+                .Include(r => r.RoomMetaTBLs)
+                .Where(r => r.Status != MainEntity_Status.Delete);
             if (!IsSuperAdmin(user))
             {
                 var accessibleRoomFids = _db.RoomTBLToUserTBLs
@@ -1083,10 +1086,10 @@ namespace Application.Services
             var list = new List<AdminMeetingItemDTO>();
             if (string.IsNullOrWhiteSpace(roomFriendlyId) || user == null) return list;
 
-            var room = await _db.RoomTBLs.FirstOrDefaultAsync(r => r.FriendlyID == roomFriendlyId);
+            var room = await _db.RoomTBLs.FirstOrDefaultAsync(r => r.FriendlyID == roomFriendlyId && r.Status != MainEntity_Status.Delete);
             if (room == null && long.TryParse(roomFriendlyId, out var numId))
             {
-                room = await _db.RoomTBLs.FirstOrDefaultAsync(r => r.ID == numId);
+                room = await _db.RoomTBLs.FirstOrDefaultAsync(r => r.ID == numId && r.Status != MainEntity_Status.Delete);
             }
             if (room == null) return list;
 
@@ -1475,6 +1478,49 @@ namespace Application.Services
 
             response.TotalCount = response.Recordings.Count;
             return response;
+        }
+
+        public async Task<(bool Success, int Status, string Message)> SoftDeleteRoomAsync(string roomFriendlyId, UserTBL user)
+        {
+            if (user == null)
+                return (false, 401, "کاربر احراز هویت نشده است.");
+
+            if (string.IsNullOrWhiteSpace(roomFriendlyId))
+                return (false, 400, "شناسه اتاق نامعتبر است.");
+
+            var room = await _db.RoomTBLs
+                .FirstOrDefaultAsync(r => r.FriendlyID == roomFriendlyId && r.Status != MainEntity_Status.Delete);
+
+            if (room == null && long.TryParse(roomFriendlyId, out var numId))
+            {
+                room = await _db.RoomTBLs
+                    .FirstOrDefaultAsync(r => r.ID == numId && r.Status != MainEntity_Status.Delete);
+            }
+
+            if (room == null)
+                return (false, 404, "اتاق مورد نظر یافت نشد.");
+
+            if (room.IDOwnerTBL != user.ID)
+                return (false, 403, "تنها مالک اصلی اتاق مجاز به حذف گروه است.");
+
+            room.Status = MainEntity_Status.Delete;
+            room.UpdatedAt = DateTime.UtcNow;
+            _db.RoomTBLs.Update(room);
+            await _db.SaveChangesAsync();
+
+            if (_mediator != null)
+            {
+                try
+                {
+                    await _mediator.Publish(new RoomUpdatedEvent { RoomId = room.ID, Action = "Deleted" });
+                }
+                catch (Exception ex)
+                {
+                    Statics.Log("SoftDeleteRoomAsync CachePublish Error", ex.Message);
+                }
+            }
+
+            return (true, 200, "گروه با موفقیت حذف شد.");
         }
     }
 }

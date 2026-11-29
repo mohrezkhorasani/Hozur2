@@ -1976,6 +1976,21 @@ namespace CoreMe.Controllers
             await useCase.handleAsync(req, presenter);
             return presenter.jsonContentResult;
         }
+
+        [Authorize(AuthenticationSchemes = "vc2AuthNorm")]
+        [HttpPost("/room/DeleteRoom/{friendlyId}")]
+        public async Task<IActionResult> DeleteRoom(string friendlyId, [FromServices] MediatR.IMediator mediator)
+        {
+            var user = await GetAuthenticatedUserAsync();
+            if (user == null)
+            {
+                return Ok(new { message = "کاربر احراز هویت نشده است", status = 401 });
+            }
+
+            var service = new AdminMeetingService(_db, bbb, mediator);
+            var (success, status, message) = await service.SoftDeleteRoomAsync(friendlyId, user);
+            return Ok(new { success, status, message });
+        }
         #endregion
 
         #region Cache Management Endpoints
