@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { FaSignInAlt, FaCalendarPlus, FaPaintBrush, FaSpinner, FaEdit, FaUsers, FaSyncAlt, FaVideo } from 'react-icons/fa';
+import { FaSignInAlt, FaCalendarPlus, FaPaintBrush, FaSpinner, FaEdit, FaUsers, FaSyncAlt, FaVideo, FaUserTie } from 'react-icons/fa';
 import { GetRoomCalendarActivity } from '../../api/GetRooms';
 import { RefreshRoomSpentMinutes, GetAdminMeetings, SetRoomMetadata } from '../../api/AdminAPI';
 import RoomCardMiniCalander from './RoomCardMiniCalander';
@@ -283,12 +283,23 @@ const RoomCardOwn = ({
                                 </svg>
                             </div>
 
-                            <h2 className="text-lg font-bold text-[#1f2937] mb-2 line-clamp-1">
+                            <h2 className="text-lg font-bold text-[#1f2937] mb-1 line-clamp-1">
                                 <EmojiIcon name={room.avatar} />
                                 <span className="mx-3">
                                     {room.title}
                                 </span>
                             </h2>
+
+                            {/* نام مالک اتاق (Owner) */}
+                            {room.owner && (room.owner.fullname || room.owner.username) && (
+                                <div className="flex items-center justify-center gap-1.5 text-xs text-[#4b5563] mb-2 font-medium">
+                                    <FaUserTie className="text-[#30d4cc] text-[11px] shrink-0" />
+                                    <span className="text-[#9ca3af] text-[11px]">مالک:</span>
+                                    <span className="text-[#374151] font-semibold truncate max-w-[180px]">
+                                        {room.owner.fullname || room.owner.username}
+                                    </span>
+                                </div>
+                            )}
 
                             <div className="flex items-center justify-center gap-4 text-xs text-[#6b7280]">
                                 <div className="flex items-center gap-1">
