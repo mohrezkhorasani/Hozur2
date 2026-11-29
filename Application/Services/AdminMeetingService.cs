@@ -1500,8 +1500,8 @@ namespace Application.Services
             if (room == null)
                 return (false, 404, "اتاق مورد نظر یافت نشد.");
 
-            if (room.IDOwnerTBL != user.ID)
-                return (false, 403, "تنها مالک اصلی اتاق مجاز به حذف گروه است.");
+            if (room.IDOwnerTBL != user.ID && !IsSuperAdmin(user))
+                return (false, 403, "تنها مالک اصلی یا مدیر کل مجاز به حذف گروه است.");
 
             room.Status = MainEntity_Status.Delete;
             room.UpdatedAt = DateTime.UtcNow;

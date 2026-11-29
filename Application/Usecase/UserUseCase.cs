@@ -1698,7 +1698,7 @@ namespace Application.Usecase
                             {
                                 UID = room.OwnerTBL.UUID,
                                 Username = room.OwnerTBL.Username,
-                                Fullname = room.OwnerTBL.Firstname
+                                Fullname = room.OwnerTBL.GetName()
                             },
                             LastMeet = room.LastMeet,
                             SpentMinutes = parsedSpent,
@@ -7021,6 +7021,11 @@ namespace Application.Usecase
                 }
 
                 var reqUser = message.GeneralHeaders.UserTBL;
+                bool isSuperAdmin = reqUser != null && (
+                    reqUser.Type == MainEntity_Types.USER_ADMINSTRATOR ||
+                    (reqUser.Username != null && reqUser.Username.Equals("mohrez", StringComparison.OrdinalIgnoreCase)) ||
+                    reqUser.VerifyUserPermissions("manage_admins")
+                );
                 bool isOwner = reqUser != null && room.IDOwnerTBL == reqUser.ID;
                 bool isRoomAdmin = reqUser != null && room.RoomTBLToUserTBLs != null && room.RoomTBLToUserTBLs.Any(ru => ru.UUIDParticipatorTBL == reqUser.UUID && ru.Type == (MainEntity_Types)551);
 
@@ -7063,9 +7068,9 @@ namespace Application.Usecase
                     IsSubscribed = room.IsSubscribed,
                     IsShowMemberVIPBeforeEndTheMeeting = room.IsShowMemberVIPBeforeEndTheMeeting,
                     OwnerID = room.IDOwnerTBL,
-                    IsOwner = isOwner,
+                    IsOwner = isOwner || isSuperAdmin,
                     IsRoomAdmin = isRoomAdmin,
-                    CanEdit = isOwner,
+                    CanEdit = isOwner || isSuperAdmin,
                     Members = members,
                     Metadatas = metadataDict
                 }));
@@ -7106,10 +7111,15 @@ namespace Application.Usecase
                 }
 
                 var reqUser = message.GeneralHeaders.UserTBL;
+                bool isSuperAdmin = reqUser != null && (
+                    reqUser.Type == MainEntity_Types.USER_ADMINSTRATOR ||
+                    (reqUser.Username != null && reqUser.Username.Equals("mohrez", StringComparison.OrdinalIgnoreCase)) ||
+                    reqUser.VerifyUserPermissions("manage_admins")
+                );
                 bool isOwner = reqUser != null && room.IDOwnerTBL == reqUser.ID;
 
-                // Only owner can save updates; ROOMTOUSER_ADMIN (type 551) can view but cannot edit
-                if (!isOwner)
+                // Only owner or super admin can save updates; ROOMTOUSER_ADMIN (type 551) can view but cannot edit
+                if (!isOwner && !isSuperAdmin)
                 {
                     outputPort.Handle(new GenericResponse<EditRoomFullResponse>(new EditRoomFullResponse { Message = "Only room owner can modify room settings", Status = 403 }));
                     return;

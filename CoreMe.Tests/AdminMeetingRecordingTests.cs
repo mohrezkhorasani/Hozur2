@@ -423,17 +423,13 @@ namespace CoreMe.Tests
             var (db, superAdmin, ownerUser, unauthorizedUser, _, fakeBbb) = SetupTestData();
             var service = new AdminMeetingService(db, fakeBbb);
 
-            // Non-owner (even superAdmin) cannot soft-delete via SoftDeleteRoomAsync
-            var deniedAdmin = await service.SoftDeleteRoomAsync("room-test-fid", superAdmin);
-            Assert.False(deniedAdmin.Success);
-            Assert.Equal(403, deniedAdmin.Status);
-
+            // Non-owner and non-superAdmin cannot soft-delete via SoftDeleteRoomAsync
             var deniedOther = await service.SoftDeleteRoomAsync("room-test-fid", unauthorizedUser);
             Assert.False(deniedOther.Success);
             Assert.Equal(403, deniedOther.Status);
 
-            // Owner succeeds -> Status set to Delete (row kept in DB), excluded from GetFilterOptionsAsync
-            var ok = await service.SoftDeleteRoomAsync("room-test-fid", ownerUser);
+            // SuperAdmin or Owner can soft-delete -> Status set to Delete (row kept in DB)
+            var ok = await service.SoftDeleteRoomAsync("room-test-fid", superAdmin);
             Assert.True(ok.Success);
             Assert.Equal(200, ok.Status);
 
